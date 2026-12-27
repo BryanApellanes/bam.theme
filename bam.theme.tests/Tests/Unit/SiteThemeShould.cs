@@ -34,9 +34,9 @@ public class SiteThemeShould : UnitTestMenuContainer
     }
 
     [UnitTest]
-    public void RefuseALoneSetMissingTextOrSurfaceColours()
+    public void RefuseASetMissingTextOrSurfaceColours()
     {
-        When.A<List<string>>("validates lone sets giving some but not all of Background, Foreground, Muted and Card",
+        When.A<List<string>>("validates sets, alone or in pairs, giving some but not all of Background, Foreground, Muted and Card",
             () => new List<string>(),
             (problems) =>
             {
@@ -46,17 +46,25 @@ public class SiteThemeShould : UnitTestMenuContainer
                 problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Foreground = "#eeeeee", Card = "  " }, Light = new ThemeColors() }));
                 problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Foreground = "#111111", Muted = "#555555", Card = "#f4f4f4" } }));
                 problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Background = "#000000", Foreground = "#eeeeee", Muted = "#aaaaaa", Card = "#1b1d22", Live = "#5fd38a" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Foreground = "#111111", Muted = "#555555" }, Dark = new ThemeColors { Background = "#000000", Foreground = "#eeeeee", Muted = "#aaaaaa", Card = "#1b1d22" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Accent = "#2457c5" }, Dark = new ThemeColors { Accent = "#7ea6ff", Background = "#000000" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Accent = "#2457c5" }, Dark = new ThemeColors { Accent = "#7ea6ff", Background = "#000000", Foreground = "#eeeeee", Muted = "#aaaaaa", Card = "#1b1d22" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Accent = "#2457c5" }, Dark = new ThemeColors { Accent = "#7ea6ff" } }));
                 return problems;
             })
             .TheTest
             .ShouldPass<List<string>>((because, problems) =>
             {
-                because.ItsTrue($"a lone light set with a background and no text colour is refused by name ({problems[0]})", problems[0] == "SiteTheme.Light.Foreground is required because SiteTheme.Light.Background is set: a set used in both modes gives all of Background, Foreground, Muted and Card, or none of them.");
-                because.ItsTrue($"a lone dark set with only a background is refused by name ({problems[1]})", problems[1] == "SiteTheme.Dark.Foreground is required because SiteTheme.Dark.Background is set: a set used in both modes gives all of Background, Foreground, Muted and Card, or none of them.");
+                because.ItsTrue($"a lone light set with a background and no text colour is refused by name ({problems[0]})", problems[0] == "SiteTheme.Light.Foreground is required because SiteTheme.Light.Background is set: a colour set gives all of Background, Foreground, Muted and Card, or none of them.");
+                because.ItsTrue($"a lone dark set with only a background is refused by name ({problems[1]})", problems[1] == "SiteTheme.Dark.Foreground is required because SiteTheme.Dark.Background is set: a colour set gives all of Background, Foreground, Muted and Card, or none of them.");
                 because.ItsTrue($"a lone light set without a card colour is refused by name ({problems[2]})", problems[2].StartsWith("SiteTheme.Light.Card is required ", StringComparison.Ordinal));
                 because.ItsTrue($"a blank value counts as missing in a lone dark set ({problems[3]})", problems[3].StartsWith("SiteTheme.Dark.Background is required because SiteTheme.Dark.Foreground is set", StringComparison.Ordinal));
                 because.ItsTrue($"a complete lone light set passes ({problems[4]})", problems[4].Length == 0);
                 because.ItsTrue($"a complete lone dark set passes ({problems[5]})", problems[5].Length == 0);
+                because.ItsTrue($"a partial light set beside a complete dark set is refused by name ({problems[6]})", problems[6].StartsWith("SiteTheme.Light.Card is required because SiteTheme.Light.Background is set", StringComparison.Ordinal));
+                because.ItsTrue($"a partial dark set beside an accent-only light set is refused by name ({problems[7]})", problems[7].StartsWith("SiteTheme.Dark.Foreground is required because SiteTheme.Dark.Background is set", StringComparison.Ordinal));
+                because.ItsTrue($"an accent-only light set beside a complete dark set passes ({problems[8]})", problems[8].Length == 0);
+                because.ItsTrue($"two accent-only sets pass ({problems[9]})", problems[9].Length == 0);
             })
             .SoBeHappy()
             .UnlessItFailed();
@@ -157,7 +165,7 @@ public class SiteThemeShould : UnitTestMenuContainer
                 because.ItsTrue("a logo with a single quote is refused", problems[14].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
                 because.ItsTrue("a logo with angle brackets is refused", problems[15].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
                 because.ItsTrue($"a dark set leaving out a light colour is refused by name ({problems[16]})", problems[16] == "SiteTheme.Dark.Foreground is required because SiteTheme.Light.Foreground is set: a dark set gives every colour the light set gives.");
-                because.ItsTrue($"a dark set may give more colours than the light set ({problems[17]})", problems[17].Length == 0);
+                because.ItsTrue($"a partial light set is refused even beside a dark set that covers it ({problems[17]})", problems[17] == "SiteTheme.Light.Foreground is required because SiteTheme.Light.Background is set: a colour set gives all of Background, Foreground, Muted and Card, or none of them.");
                 because.ItsTrue("a flag on a colour is refused by name", problems[18] == "SiteTheme.Light.Accent must be a single CSS value: it contains '!'.");
                 because.ItsTrue("a colour loading an image by a quoted address is refused by name", problems[19] == "SiteTheme.Light.Background must be a single CSS value: it calls image-set(, which isn't an allowed function.");
             })

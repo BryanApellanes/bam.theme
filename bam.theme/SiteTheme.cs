@@ -9,11 +9,12 @@ namespace Bam.Theme;
 /// The phone app reads the same values from its settings.  Every value goes through <see cref="ThemeValue"/>.
 /// </summary>
 /// <remarks>
-/// With only one colour set (the other null or empty), that set is used in both modes, so <see cref="Validate"/>
-/// requires it to give all of <see cref="ThemeColors.Background"/>, <see cref="ThemeColors.Foreground"/>,
-/// <see cref="ThemeColors.Muted"/> and <see cref="ThemeColors.Card"/> (the text and the surfaces it sits on) or none of
-/// them: otherwise the colours it leaves out would come from the stylesheet's own default for the other mode, and the
-/// text there could be unreadable.  A set giving only an accent, say, still passes.  With both,
+/// Every colour set, alone or beside the other, gives all of <see cref="ThemeColors.Background"/>,
+/// <see cref="ThemeColors.Foreground"/>, <see cref="ThemeColors.Muted"/> and <see cref="ThemeColors.Card"/> (the text
+/// and the surfaces it sits on) or none of them, and <see cref="Validate"/> refuses one that gives only some: the
+/// colours it left out would come from the stylesheet's own defaults, which were chosen for the stylesheet's
+/// colours, not the brand's, and the text could be unreadable.  A set giving only an accent, say, still passes.
+/// With only one colour set (the other null or empty), that set is used in both modes.  With both,
 /// <see cref="Light"/> applies by default and <see cref="Dark"/> when the reader asks for a dark scheme, and the dark
 /// set must give every colour the light set gives: <see cref="Validate"/> refuses a partial dark set, so no dark page
 /// silently keeps a light colour.  A colour neither set gives keeps the stylesheet's own value.
@@ -45,8 +46,7 @@ public sealed record SiteTheme
     /// <summary>
     /// Throws <see cref="InvalidOperationException"/> naming the first value that isn't usable: a logo that isn't a
     /// root-relative path or an http(s) URL, a font, radius or colour that isn't a single CSS value, or a dark set that
-    /// leaves out a colour the light set gives, or a lone set that gives some but not all of the text and surface
-    /// colours.
+    /// leaves out a colour the light set gives, or a set that gives some but not all of the text and surface colours.
     /// </summary>
     /// <exception cref="InvalidOperationException">A value isn't usable.</exception>
     public void Validate()
@@ -74,16 +74,18 @@ public sealed record SiteTheme
                 }
             }
         }
-        else if (light is not null || dark is not null)
+        if (light is not null)
         {
-            string lone = light is not null ? nameof(Light) : nameof(Dark);
-            RequireTextAndSurfaces(lone, (light ?? dark)!);
+            RequireTextAndSurfaces(nameof(Light), light);
+        }
+        if (dark is not null)
+        {
+            RequireTextAndSurfaces(nameof(Dark), dark);
         }
     }
 
     /// <summary>
-    /// The colours a lone set must give together, because it is used in both modes: the text and the surfaces it sits
-    /// on.
+    /// The colours a set must give together: the text and the surfaces it sits on.
     /// </summary>
     private static readonly IReadOnlyList<string> TextAndSurfaces = new List<string>
     {
@@ -97,7 +99,7 @@ public sealed record SiteTheme
         ThemeDeclaration? missing = group.FirstOrDefault(declaration => !declaration.IsSet);
         if (given is not null && missing is not null)
         {
-            throw new InvalidOperationException($"{nameof(SiteTheme)}.{setName}.{missing.Name} is required because {nameof(SiteTheme)}.{setName}.{given.Name} is set: a set used in both modes gives all of Background, Foreground, Muted and Card, or none of them.");
+            throw new InvalidOperationException($"{nameof(SiteTheme)}.{setName}.{missing.Name} is required because {nameof(SiteTheme)}.{setName}.{given.Name} is set: a colour set gives all of Background, Foreground, Muted and Card, or none of them.");
         }
     }
 
