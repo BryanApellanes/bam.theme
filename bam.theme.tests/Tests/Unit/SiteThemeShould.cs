@@ -43,7 +43,7 @@ public class SiteThemeShould : UnitTestMenuContainer
                 Font = "\"Segoe UI\", sans-serif",
                 Radius = "0.5rem",
                 Light = new ThemeColors { Background = "#fbfaf7", Foreground = "#1d1d1f", Muted = "#5f6368", Accent = "#2457c5", Card = "#ffffff", Line = "#e4e1da", Live = "#1b7f3b", Waiting = "#8a5a00" },
-                Dark = new ThemeColors { Background = "#121316", Accent = "#7ea6ff" },
+                Dark = new ThemeColors { Background = "#121316", Foreground = "#ececee", Muted = "#a3a6ad", Accent = "#7ea6ff", Card = "#1b1d22", Line = "#2c2f36", Live = "#5fd38a", Waiting = "#f0b85a" },
             },
             (theme) => new CssOutcome(theme.ToCss(), new SiteTheme().ToCss(), new SiteTheme { Radius = "0", Font = "  " }.ToCss()))
             .TheTest
@@ -51,7 +51,7 @@ public class SiteThemeShould : UnitTestMenuContainer
             {
                 because.ItsTrue($"font, radius and every light colour go on :root, the dark set in the dark rule, and the logo isn't CSS ({outcome.First})",
                     outcome.First == ":root{--font:\"Segoe UI\", sans-serif;--radius:0.5rem;--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5f6368;--accent:#2457c5;--card:#ffffff;--line:#e4e1da;--live:#1b7f3b;--waiting:#8a5a00;}\n"
-                        + "@media (prefers-color-scheme: dark){:root{--bg:#121316;--accent:#7ea6ff;}}\n");
+                        + "@media (prefers-color-scheme: dark){:root{--bg:#121316;--fg:#ececee;--muted:#a3a6ad;--accent:#7ea6ff;--card:#1b1d22;--line:#2c2f36;--live:#5fd38a;--waiting:#f0b85a;}}\n");
                 because.ItsTrue("a theme with nothing set writes nothing", outcome.Second.Length == 0);
                 because.ItsTrue($"a blank value is left out and no colour rule is written without colours ({outcome.Third})", outcome.Third == ":root{--radius:0;}\n");
             })
@@ -99,6 +99,13 @@ public class SiteThemeShould : UnitTestMenuContainer
                 problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Waiting = "'red" } }));
                 problems.Add(Problem(new ThemeColors { Line = "red}" }));
                 problems.Add(CssProblem(new SiteTheme { Light = new ThemeColors { Background = "red; x: y" } }));
+                problems.Add(Problem(new SiteTheme { Logo = "/logo.svg\"onerror=\"x" }));
+                problems.Add(Problem(new SiteTheme { Logo = "/a'b.svg" }));
+                problems.Add(Problem(new SiteTheme { Logo = "/a<script>.svg" }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#fff", Foreground = "#111" }, Dark = new ThemeColors { Background = "#000" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#fff" }, Dark = new ThemeColors { Background = "#000", Accent = "#7ea6ff" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Accent = "red !important" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "image-set(\"https://evil.example/x.png\" 1x)" } }));
                 return problems;
             })
             .TheTest
@@ -117,6 +124,13 @@ public class SiteThemeShould : UnitTestMenuContainer
                 because.ItsTrue("a dark colour with an open quote is refused by name", problems[10] == "SiteTheme.Dark.Waiting must be a single CSS value: its quotes are unbalanced.");
                 because.ItsTrue($"a colour set checked on its own is named as such ({problems[11]})", problems[11] == "ThemeColors.Line must be a single CSS value: it contains '}'.");
                 because.ItsTrue("ToCss refuses what Validate refuses", problems[12] == "SiteTheme.Light.Background must be a single CSS value: it contains ';'.");
+                because.ItsTrue("a logo with a double quote and no white space is refused", problems[13].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue("a logo with a single quote is refused", problems[14].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue("a logo with angle brackets is refused", problems[15].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue($"a dark set leaving out a light colour is refused by name ({problems[16]})", problems[16] == "SiteTheme.Dark.Foreground is required because SiteTheme.Light.Foreground is set: a dark set gives every colour the light set gives.");
+                because.ItsTrue($"a dark set may give more colours than the light set ({problems[17]})", problems[17].Length == 0);
+                because.ItsTrue("a flag on a colour is refused by name", problems[18] == "SiteTheme.Light.Accent must be a single CSS value: it contains '!'.");
+                because.ItsTrue("a colour loading an image by a quoted address is refused by name", problems[19] == "SiteTheme.Light.Background must be a single CSS value: it calls image-set(, which isn't an allowed function.");
             })
             .SoBeHappy()
             .UnlessItFailed();

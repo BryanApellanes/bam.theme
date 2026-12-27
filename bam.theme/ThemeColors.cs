@@ -30,7 +30,7 @@ public sealed record ThemeColors
     /// <summary>The "waiting" state, <c>--waiting</c>.</summary>
     public string? Waiting { get; init; }
 
-    /// <summary>Whether any colour is set.</summary>
+    /// <summary>Whether no colour is set.</summary>
     public bool IsEmpty => !Declarations().Any(declaration => declaration.IsSet);
 
     /// <summary>

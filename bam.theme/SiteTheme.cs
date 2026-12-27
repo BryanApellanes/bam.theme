@@ -9,15 +9,17 @@ namespace Bam.Theme;
 /// The phone app reads the same values from its settings.  Every value goes through <see cref="ThemeValue"/>.
 /// </summary>
 /// <remarks>
-/// With only one colour set, that set is used in both modes.  With both, <see cref="Light"/> applies by default and
-/// <see cref="Dark"/> when the reader asks for a dark scheme; a colour the dark set leaves out then keeps the light
-/// set's value, or the stylesheet's own when neither set gives one.
+/// With only one colour set (the other null or empty), that set is used in both modes.  With both,
+/// <see cref="Light"/> applies by default and <see cref="Dark"/> when the reader asks for a dark scheme, and the dark
+/// set must give every colour the light set gives: <see cref="Validate"/> refuses a partial dark set, so no dark page
+/// silently keeps a light colour.  A colour neither set gives keeps the stylesheet's own value.
 /// </remarks>
 public sealed record SiteTheme
 {
     /// <summary>
-    /// The logo's address: a root-relative path such as <c>/logo.svg</c> or an absolute http(s) URL.  Null means no
-    /// logo.  It isn't written into the CSS.
+    /// The logo's address: a root-relative path such as <c>/logo.svg</c> or an absolute http(s) URL, with no white
+    /// space, quotes or angle brackets.  Null means no logo.  It isn't written into the CSS.  Under bam.sites' content
+    /// policy (<c>img-src 'self' data:</c>) a host serves its logo from the site itself, so use a root-relative path.
     /// </summary>
     public string? Logo { get; init; }
 
@@ -27,22 +29,26 @@ public sealed record SiteTheme
     /// <summary>Corner radius, <c>--radius</c> (for example <c>0.5rem</c>).</summary>
     public string? Radius { get; init; }
 
-    /// <summary>Colours for the light scheme, or for both when <see cref="Dark"/> is null.</summary>
+    /// <summary>Colours for the light scheme, or for both when <see cref="Dark"/> is null or empty.</summary>
     public ThemeColors? Light { get; init; }
 
-    /// <summary>Colours for the dark scheme, or for both when <see cref="Light"/> is null.</summary>
+    /// <summary>
+    /// Colours for the dark scheme, or for both when <see cref="Light"/> is null or empty.  With both sets given, it
+    /// must give every colour <see cref="Light"/> gives.
+    /// </summary>
     public ThemeColors? Dark { get; init; }
 
     /// <summary>
     /// Throws <see cref="InvalidOperationException"/> naming the first value that isn't usable: a logo that isn't a
-    /// root-relative path or an http(s) URL, or a font, radius or colour that isn't a single CSS value.
+    /// root-relative path or an http(s) URL, a font, radius or colour that isn't a single CSS value, or a dark set that
+    /// leaves out a colour the light set gives.
     /// </summary>
     /// <exception cref="InvalidOperationException">A value isn't usable.</exception>
     public void Validate()
     {
         if (Logo is not null && !IsLogoAddress(Logo))
         {
-            throw new InvalidOperationException($"{nameof(SiteTheme)}.{nameof(Logo)} must be a root-relative path or an absolute http(s) URL.");
+            throw new InvalidOperationException($"{nameof(SiteTheme)}.{nameof(Logo)} must be a root-relative path or an absolute http(s) URL, with no white space, quotes or angle brackets.");
         }
         foreach (ThemeDeclaration declaration in Shared())
         {
@@ -50,6 +56,19 @@ public sealed record SiteTheme
         }
         Light?.Validate($"{nameof(SiteTheme)}.{nameof(Light)}");
         Dark?.Validate($"{nameof(SiteTheme)}.{nameof(Dark)}");
+        ThemeColors? light = Usable(Light);
+        ThemeColors? dark = Usable(Dark);
+        if (light is not null && dark is not null)
+        {
+            IReadOnlyList<ThemeDeclaration> darkDeclarations = dark.Declarations();
+            foreach (ThemeDeclaration lightDeclaration in light.Declarations())
+            {
+                if (lightDeclaration.IsSet && !darkDeclarations.Single(declaration => declaration.Name == lightDeclaration.Name).IsSet)
+                {
+                    throw new InvalidOperationException($"{nameof(SiteTheme)}.{nameof(Dark)}.{lightDeclaration.Name} is required because {nameof(SiteTheme)}.{nameof(Light)}.{lightDeclaration.Name} is set: a dark set gives every colour the light set gives.");
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -116,7 +135,7 @@ public sealed record SiteTheme
 
     private static bool IsLogoAddress(string value)
     {
-        if (value.Length == 0 || value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)))
+        if (value.Length == 0 || value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character) || character == '"' || character == '\'' || character == '<' || character == '>'))
         {
             return false;
         }
