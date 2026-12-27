@@ -1,0 +1,154 @@
+using Bam.DependencyInjection;
+using Bam.Test;
+
+namespace Bam.Theme.Tests.Unit;
+
+[UnitTestMenu("SiteTheme Should", Selector = "sts")]
+public class SiteThemeShould : UnitTestMenuContainer
+{
+    public SiteThemeShould(ServiceRegistry serviceRegistry) : base(serviceRegistry) { }
+
+    [UnitTest]
+    public void UseOneSetInBothModes()
+    {
+        When.A<SiteTheme>("has only a light set, or only a dark set",
+            () => new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Accent = " #0a5d2e " } },
+            (lightOnly) =>
+            {
+                SiteTheme darkOnly = new SiteTheme { Dark = new ThemeColors { Background = "#000000" } };
+                SiteTheme emptyDark = new SiteTheme { Light = new ThemeColors { Accent = "teal" }, Dark = new ThemeColors() };
+                return new CssOutcome(lightOnly.ToCss(), darkOnly.ToCss(), emptyDark.ToCss());
+            })
+            .TheTest
+            .ShouldPass<CssOutcome>((because, outcome) =>
+            {
+                because.ItsTrue($"a light set is used in both modes, trimmed ({outcome.First})",
+                    outcome.First == ":root{--bg:#ffffff;--accent:#0a5d2e;}\n@media (prefers-color-scheme: dark){:root{--bg:#ffffff;--accent:#0a5d2e;}}\n");
+                because.ItsTrue($"a dark set is used in both modes ({outcome.Second})",
+                    outcome.Second == ":root{--bg:#000000;}\n@media (prefers-color-scheme: dark){:root{--bg:#000000;}}\n");
+                because.ItsTrue($"an empty set counts as no set ({outcome.Third})",
+                    outcome.Third == ":root{--accent:teal;}\n@media (prefers-color-scheme: dark){:root{--accent:teal;}}\n");
+            })
+            .SoBeHappy()
+            .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void WriteEachSetForItsMode()
+    {
+        When.A<SiteTheme>("has a font, a radius, and a light and a dark set",
+            () => new SiteTheme
+            {
+                Logo = "/logo.svg",
+                Font = "\"Segoe UI\", sans-serif",
+                Radius = "0.5rem",
+                Light = new ThemeColors { Background = "#fbfaf7", Foreground = "#1d1d1f", Muted = "#5f6368", Accent = "#2457c5", Card = "#ffffff", Line = "#e4e1da", Live = "#1b7f3b", Waiting = "#8a5a00" },
+                Dark = new ThemeColors { Background = "#121316", Accent = "#7ea6ff" },
+            },
+            (theme) => new CssOutcome(theme.ToCss(), new SiteTheme().ToCss(), new SiteTheme { Radius = "0", Font = "  " }.ToCss()))
+            .TheTest
+            .ShouldPass<CssOutcome>((because, outcome) =>
+            {
+                because.ItsTrue($"font, radius and every light colour go on :root, the dark set in the dark rule, and the logo isn't CSS ({outcome.First})",
+                    outcome.First == ":root{--font:\"Segoe UI\", sans-serif;--radius:0.5rem;--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5f6368;--accent:#2457c5;--card:#ffffff;--line:#e4e1da;--live:#1b7f3b;--waiting:#8a5a00;}\n"
+                        + "@media (prefers-color-scheme: dark){:root{--bg:#121316;--accent:#7ea6ff;}}\n");
+                because.ItsTrue("a theme with nothing set writes nothing", outcome.Second.Length == 0);
+                because.ItsTrue($"a blank value is left out and no colour rule is written without colours ({outcome.Third})", outcome.Third == ":root{--radius:0;}\n");
+            })
+            .SoBeHappy()
+            .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void GiveTwoBrandsTwoStylesheets()
+    {
+        When.A<SiteTheme>("is one of two brands' themes",
+            () => new SiteTheme { Light = new ThemeColors { Accent = "#2457c5" }, Radius = "1rem" },
+            (first) =>
+            {
+                SiteTheme second = new SiteTheme { Light = new ThemeColors { Accent = "#c52457" }, Radius = "0" };
+                return new CssOutcome(first.ToCss(), second.ToCss(), (first with { }).ToCss());
+            })
+            .TheTest
+            .ShouldPass<CssOutcome>((because, outcome) =>
+            {
+                because.ItsTrue("two themes give two stylesheets", outcome.First != outcome.Second);
+                because.ItsTrue("the same theme gives the same stylesheet", outcome.First == outcome.Third);
+            })
+            .SoBeHappy()
+            .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void RefuseValuesItCannotUse()
+    {
+        When.A<List<string>>("validates themes with one unusable value each",
+            () => new List<string>(),
+            (problems) =>
+            {
+                problems.Add(Problem(new SiteTheme { Logo = "/logo.svg", Font = "Inter, sans-serif", Radius = "4px", Light = new ThemeColors { Accent = "rgb(1, 2, 3)" } }));
+                problems.Add(Problem(new SiteTheme { Logo = "https://cdn.example/logo.png" }));
+                problems.Add(Problem(new SiteTheme { Logo = "javascript:alert(1)" }));
+                problems.Add(Problem(new SiteTheme { Logo = "//evil.example/logo.png" }));
+                problems.Add(Problem(new SiteTheme { Logo = "/\\evil.example/logo.png" }));
+                problems.Add(Problem(new SiteTheme { Logo = "/logo.svg\" onerror=\"x" }));
+                problems.Add(Problem(new SiteTheme { Font = "Inter; color: red" }));
+                problems.Add(Problem(new SiteTheme { Radius = "1rem /*" }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Card = "url(https://evil.example/x)" } }));
+                problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Accent = "rgb(1, 2, 3" } }));
+                problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Waiting = "'red" } }));
+                problems.Add(Problem(new ThemeColors { Line = "red}" }));
+                problems.Add(CssProblem(new SiteTheme { Light = new ThemeColors { Background = "red; x: y" } }));
+                return problems;
+            })
+            .TheTest
+            .ShouldPass<List<string>>((because, problems) =>
+            {
+                because.ItsTrue($"a usable theme passes ({problems[0]})", problems[0].Length == 0);
+                because.ItsTrue($"an https logo passes ({problems[1]})", problems[1].Length == 0);
+                because.ItsTrue("a javascript: logo is refused", problems[2].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue("a scheme-relative logo is refused", problems[3].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue("a logo a browser would read as another site is refused", problems[4].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue("a logo with white space is refused", problems[5].StartsWith("SiteTheme.Logo ", StringComparison.Ordinal));
+                because.ItsTrue($"a font that ends its declaration is refused by name ({problems[6]})", problems[6] == "SiteTheme.Font must be a single CSS value: it contains ';'.");
+                because.ItsTrue("a radius that opens a comment is refused by name", problems[7] == "SiteTheme.Radius must be a single CSS value: it contains a comment mark.");
+                because.ItsTrue("a light colour that loads a resource is refused by name", problems[8] == "SiteTheme.Light.Card must be a single CSS value: it contains url(.");
+                because.ItsTrue("a dark colour with an open bracket is refused by name", problems[9] == "SiteTheme.Dark.Accent must be a single CSS value: its brackets are unbalanced.");
+                because.ItsTrue("a dark colour with an open quote is refused by name", problems[10] == "SiteTheme.Dark.Waiting must be a single CSS value: its quotes are unbalanced.");
+                because.ItsTrue($"a colour set checked on its own is named as such ({problems[11]})", problems[11] == "ThemeColors.Line must be a single CSS value: it contains '}'.");
+                because.ItsTrue("ToCss refuses what Validate refuses", problems[12] == "SiteTheme.Light.Background must be a single CSS value: it contains ';'.");
+            })
+            .SoBeHappy()
+            .UnlessItFailed();
+    }
+
+    private static string Problem(SiteTheme theme)
+    {
+        return Refusal(theme.Validate);
+    }
+
+    private static string Problem(ThemeColors colors)
+    {
+        return Refusal(colors.Validate);
+    }
+
+    private static string CssProblem(SiteTheme theme)
+    {
+        return Refusal(() => theme.ToCss());
+    }
+
+    private static string Refusal(Action action)
+    {
+        try
+        {
+            action();
+            return string.Empty;
+        }
+        catch (InvalidOperationException exception)
+        {
+            return exception.Message;
+        }
+    }
+
+    private sealed record CssOutcome(string First, string Second, string Third);
+}
