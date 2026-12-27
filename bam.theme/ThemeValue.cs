@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Bam.Theme;
 
 /// <summary>
@@ -19,11 +21,12 @@ public static class ThemeValue
     /// The CSS functions a theme value may call, in any letter case: colour functions, <c>var</c>, and the maths
     /// functions.  None of them loads a resource.  Any other <c>name(</c> outside quotes is refused.
     /// </summary>
-    public static IReadOnlyCollection<string> AllowedFunctions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    /// <remarks>A frozen set, so no code in the process can add to it.</remarks>
+    public static IReadOnlyCollection<string> AllowedFunctions { get; } = new[]
     {
         "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix", "light-dark",
         "var", "calc", "min", "max", "clamp",
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether <paramref name="value"/> is a single CSS value.  A null value is accepted: it means "leave the

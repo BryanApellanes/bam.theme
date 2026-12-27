@@ -77,6 +77,7 @@ public class ThemeValueShould : UnitTestMenuContainer
             {
                 because.ItsTrue($"every allowed function passes ({string.Join(" | ", outcome.Problems)})", outcome.Problems.All(problem => problem is null));
                 because.ItsTrue("the list holds exactly the seventeen functions", ThemeValue.AllowedFunctions.Count == 17);
+                because.ItsTrue("the list can't be added to from code", ThemeValue.AllowedFunctions is ICollection<string> collection && collection.IsReadOnly);
             })
             .SoBeHappy()
             .UnlessItFailed();

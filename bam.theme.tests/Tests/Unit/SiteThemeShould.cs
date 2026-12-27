@@ -12,22 +12,51 @@ public class SiteThemeShould : UnitTestMenuContainer
     public void UseOneSetInBothModes()
     {
         When.A<SiteTheme>("has only a light set, or only a dark set",
-            () => new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Accent = " #0a5d2e " } },
+            () => new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Foreground = "#1d1d1f", Muted = "#5f6368", Card = "#f4f4f4", Accent = " #0a5d2e " } },
             (lightOnly) =>
             {
-                SiteTheme darkOnly = new SiteTheme { Dark = new ThemeColors { Background = "#000000" } };
+                SiteTheme darkOnly = new SiteTheme { Dark = new ThemeColors { Background = "#000000", Foreground = "#ececee", Muted = "#a3a6ad", Card = "#1b1d22" } };
                 SiteTheme emptyDark = new SiteTheme { Light = new ThemeColors { Accent = "teal" }, Dark = new ThemeColors() };
                 return new CssOutcome(lightOnly.ToCss(), darkOnly.ToCss(), emptyDark.ToCss());
             })
             .TheTest
             .ShouldPass<CssOutcome>((because, outcome) =>
             {
-                because.ItsTrue($"a light set is used in both modes, trimmed ({outcome.First})",
-                    outcome.First == ":root{--bg:#ffffff;--accent:#0a5d2e;}\n@media (prefers-color-scheme: dark){:root{--bg:#ffffff;--accent:#0a5d2e;}}\n");
-                because.ItsTrue($"a dark set is used in both modes ({outcome.Second})",
-                    outcome.Second == ":root{--bg:#000000;}\n@media (prefers-color-scheme: dark){:root{--bg:#000000;}}\n");
-                because.ItsTrue($"an empty set counts as no set ({outcome.Third})",
+                because.ItsTrue($"a complete light set is used in both modes, trimmed ({outcome.First})",
+                    outcome.First == ":root{--bg:#ffffff;--fg:#1d1d1f;--muted:#5f6368;--accent:#0a5d2e;--card:#f4f4f4;}\n@media (prefers-color-scheme: dark){:root{--bg:#ffffff;--fg:#1d1d1f;--muted:#5f6368;--accent:#0a5d2e;--card:#f4f4f4;}}\n");
+                because.ItsTrue($"a complete dark set is used in both modes ({outcome.Second})",
+                    outcome.Second == ":root{--bg:#000000;--fg:#ececee;--muted:#a3a6ad;--card:#1b1d22;}\n@media (prefers-color-scheme: dark){:root{--bg:#000000;--fg:#ececee;--muted:#a3a6ad;--card:#1b1d22;}}\n");
+                because.ItsTrue($"an accent-only set passes, and an empty set counts as no set ({outcome.Third})",
                     outcome.Third == ":root{--accent:teal;}\n@media (prefers-color-scheme: dark){:root{--accent:teal;}}\n");
+            })
+            .SoBeHappy()
+            .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void RefuseALoneSetMissingTextOrSurfaceColours()
+    {
+        When.A<List<string>>("validates lone sets giving some but not all of Background, Foreground, Muted and Card",
+            () => new List<string>(),
+            (problems) =>
+            {
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Accent = "#0a5d2e" } }));
+                problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Background = "#000000" } }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Foreground = "#111111", Muted = "#555555" } }));
+                problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Foreground = "#eeeeee", Card = "  " }, Light = new ThemeColors() }));
+                problems.Add(Problem(new SiteTheme { Light = new ThemeColors { Background = "#ffffff", Foreground = "#111111", Muted = "#555555", Card = "#f4f4f4" } }));
+                problems.Add(Problem(new SiteTheme { Dark = new ThemeColors { Background = "#000000", Foreground = "#eeeeee", Muted = "#aaaaaa", Card = "#1b1d22", Live = "#5fd38a" } }));
+                return problems;
+            })
+            .TheTest
+            .ShouldPass<List<string>>((because, problems) =>
+            {
+                because.ItsTrue($"a lone light set with a background and no text colour is refused by name ({problems[0]})", problems[0] == "SiteTheme.Light.Foreground is required because SiteTheme.Light.Background is set: a set used in both modes gives all of Background, Foreground, Muted and Card, or none of them.");
+                because.ItsTrue($"a lone dark set with only a background is refused by name ({problems[1]})", problems[1] == "SiteTheme.Dark.Foreground is required because SiteTheme.Dark.Background is set: a set used in both modes gives all of Background, Foreground, Muted and Card, or none of them.");
+                because.ItsTrue($"a lone light set without a card colour is refused by name ({problems[2]})", problems[2].StartsWith("SiteTheme.Light.Card is required ", StringComparison.Ordinal));
+                because.ItsTrue($"a blank value counts as missing in a lone dark set ({problems[3]})", problems[3].StartsWith("SiteTheme.Dark.Background is required because SiteTheme.Dark.Foreground is set", StringComparison.Ordinal));
+                because.ItsTrue($"a complete lone light set passes ({problems[4]})", problems[4].Length == 0);
+                because.ItsTrue($"a complete lone dark set passes ({problems[5]})", problems[5].Length == 0);
             })
             .SoBeHappy()
             .UnlessItFailed();
